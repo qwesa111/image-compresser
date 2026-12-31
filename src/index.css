@@ -131,9 +131,38 @@ input[type="range"].ps-slider::-moz-range-thumb {
   animation: fadeSlideUp 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes indeterminateBar {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+.animate-indeterminate {
+  width: 40%;
+  animation: indeterminateBar 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes shutterFlash {
+  0% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-shutter {
+  animation: shutterFlash 220ms ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-enter,
-  .animate-check {
+  .animate-check,
+  .animate-indeterminate,
+  .animate-shutter {
     animation: none;
   }
 }

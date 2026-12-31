@@ -1009,3 +1009,141 @@ export async function buildZipArchive(
     (meta) => onProgress?.(Math.round(meta.percent))
   );
 }
+
+export const PGBUDDY_MAX_BYTES = 3_145_728; // 3 MB strict limit
+
+/**
+ * Automatic WebP photograph compression pipeline for PGBuddy integration.
+ * Reuses inspectImageFile + compressImage, preserves facial clarity and orientation,
+ * strips EXIF/GPS metadata, reduces resolution only when needed to stay <= 3 MB,
+ * and strictly verifies the final Blob size and image/webp MIME type.
+ */
+export async function compressPhotoForPGBuddy(
+  file: File,
+  options?: { signal?: AbortSignal }
+): Promise<{
+  info: { width: number; height: number; sizeBytes: number; filename: string };
+  result: CompressionResult;
+}> {
+  const signal = options?.signal;
+  const checkAbort = () => {
+    if (signal?.aborted) {
+      throw new DOMException('Compression cancelled.', 'AbortError');
+    }
+  };
+
+  checkAbort();
+  const support = await probeEncoderSupport();
+  if (!support.webp) {
+    throw new Error('This browser cannot encode WebP images. Please use a modern browser.');
+  }
+
+  const info = await inspectImageFile(file);
+  const originalMeta = {
+    width: info.width,
+    height: info.height,
+    sizeBytes: info.sizeBytes,
+    filename: info.filename,
+  };
+
+  const baseSettings: CompressionSettings = {
+    outputFormat: 'webp',
+    mode: 'smart',
+    quality: 84,
+    lossless: false,
+    keepOriginalResolution: true,
+    customWidth: null,
+    customHeight: null,
+    maintainAspectRatio: true,
+    targetSizeValue: PGBUDDY_MAX_BYTES / 1024,
+    targetSizeUnit: 'KB',
+    jpegBackgroundColor: '#FFFFFF',
+    removeGpsMetadata: true,
+  };
+
+  const verifyWebP = (res: CompressionResult): boolean =>
+    res.blob.type === 'image/webp' && res.blob.size > 0 && res.blob.size <= PGBUDDY_MAX_BYTES;
+
+  try {
+    checkAbort();
+    // Pass 1: Original resolution, Smart quality (evaluates Q88/Q78/Q68/Q58 with PSNR guard)
+    const smartRes = await compressImage(info, baseSettings, { signal });
+    if (verifyWebP(smartRes)) {
+      return { info: originalMeta, result: smartRes };
+    }
+    URL.revokeObjectURL(smartRes.objectUrl);
+
+    checkAbort();
+    // Pass 2: Original resolution, adaptive target-size search keeping acceptable facial clarity (Q >= 50)
+    const targetRes = await compressImage(
+      info,
+      {
+        ...baseSettings,
+        mode: 'target-size',
+        targetSizeValue: PGBUDDY_MAX_BYTES / 1024,
+        targetSizeUnit: 'KB',
+      },
+      { signal }
+    );
+    if (verifyWebP(targetRes) && (targetRes.qualityUsed === null || targetRes.qualityUsed >= 50)) {
+      return { info: originalMeta, result: targetRes };
+    }
+    URL.revokeObjectURL(targetRes.objectUrl);
+
+    // Pass 3: Proportionally reduce resolution only as needed to meet the 3 MB limit cleanly
+    let scale = 0.85;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      checkAbort();
+      const targetW = Math.max(1, Math.round(info.width * scale));
+      const targetH = Math.max(1, Math.round(info.height * scale));
+      if (Math.max(targetW, targetH) < 320 && attempt > 0) {
+        break;
+      }
+
+      const scaledRes = await compressImage(
+        info,
+        {
+          ...baseSettings,
+          mode: 'custom',
+          quality: 80,
+          keepOriginalResolution: false,
+          customWidth: targetW,
+          customHeight: targetH,
+          maintainAspectRatio: true,
+        },
+        { signal }
+      );
+      if (verifyWebP(scaledRes)) {
+        return { info: originalMeta, result: scaledRes };
+      }
+      URL.revokeObjectURL(scaledRes.objectUrl);
+
+      const scaledTargetRes = await compressImage(
+        info,
+        {
+          ...baseSettings,
+          mode: 'target-size',
+          keepOriginalResolution: false,
+          customWidth: targetW,
+          customHeight: targetH,
+          maintainAspectRatio: true,
+          targetSizeValue: PGBUDDY_MAX_BYTES / 1024,
+          targetSizeUnit: 'KB',
+        },
+        { signal }
+      );
+      if (verifyWebP(scaledTargetRes)) {
+        return { info: originalMeta, result: scaledTargetRes };
+      }
+      URL.revokeObjectURL(scaledTargetRes.objectUrl);
+
+      scale *= 0.82;
+    }
+
+    throw new Error('Could not optimize this photograph under the 3 MB WebP limit.');
+  } finally {
+    // Always release the temporary original object URL immediately
+    URL.revokeObjectURL(info.objectUrl);
+  }
+}
+
