@@ -1,10 +1,12 @@
 export type PGBuddyMode = 'upload' | 'camera';
+export type PGBuddyPurpose = 'document' | 'photo';
 
 export interface PGBuddyInitPayload {
   type: 'PGBUDDY_COMPRESSOR_INIT';
   protocolVersion: 1;
   requestId: string;
   mode?: PGBuddyMode;
+  purpose?: PGBuddyPurpose;
 }
 
 export interface PGBuddyPhotoReceivedPayload {
@@ -138,6 +140,11 @@ export function getPGBuddyModeFromUrl(): PGBuddyMode | null {
   return null;
 }
 
+export function getPGBuddyPurposeFromUrl(): PGBuddyPurpose {
+  const purpose = new URLSearchParams(window.location.search).get('purpose');
+  return purpose === 'document' ? 'document' : 'photo';
+}
+
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -166,11 +173,16 @@ export function parseIncomingPGBuddyMessage(
       event.data.mode === 'upload' || event.data.mode === 'camera'
         ? event.data.mode
         : undefined;
+    const purpose =
+      event.data.purpose === 'document' || event.data.purpose === 'photo'
+        ? event.data.purpose
+        : undefined;
     return {
       type: 'PGBUDDY_COMPRESSOR_INIT',
       protocolVersion: 1,
       requestId: requestId.trim(),
       mode,
+      purpose,
     };
   }
 

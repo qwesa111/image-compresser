@@ -19,6 +19,7 @@ import {
   parseIncomingPGBuddyMessage,
   postToPGBuddyParent,
   resolveInitialParentOrigin,
+  getPGBuddyPurposeFromUrl,
   type PGBuddyMode,
 } from '../lib/pgbuddyBridge';
 
@@ -51,6 +52,9 @@ interface PGBuddyPopupProps {
 }
 
 export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupProps) {
+  const purpose = getPGBuddyPurposeFromUrl();
+  const [cameraContext, setCameraContext] = useState(false);
+  const effectiveCameraMode = mode === 'camera' || cameraContext;
   const [stage, setStage] = useState<PopupStage>(mode === 'camera' ? 'camera-init' : 'select');
   const [compressed, setCompressed] = useState<CompressedPhotoState | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -136,6 +140,7 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
       if (msg.type === 'PGBUDDY_COMPRESSOR_INIT') {
         parentOriginRef.current = event.origin;
         requestIdRef.current = msg.requestId;
+        if (msg.purpose) setCameraContext(false);
         setIsEmbeddedReady(true);
         return;
       }
@@ -350,10 +355,10 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
 
   // Immediately request camera permission in live camera mode
   useEffect(() => {
-    if (mode !== 'camera') return;
-    startCamera('user');
+    if (!effectiveCameraMode) return;
+    startCamera(purpose === 'document' ? 'environment' : 'user');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode]);
+  }, [effectiveCameraMode, purpose]);
 
   const runCompression = useCallback(
     async (file: File) => {
@@ -372,7 +377,10 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
         }: {
           info: { width: number; height: number; sizeBytes: number; filename: string };
           result: CompressionResult;
-        } = await compressPhotoForPGBuddy(file, { signal: controller.signal });
+        } = await compressPhotoForPGBuddy(file, {
+          signal: controller.signal,
+          maxBytes: purpose === 'document' ? 5 * 1024 * 1024 : 3_145_728,
+        });
 
         if (controller.signal.aborted) {
           URL.revokeObjectURL(result.objectUrl);
@@ -468,7 +476,7 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
     setDownloadedFeedback(false);
     revokePreview();
     setCompressed(null);
-    if (mode === 'camera') {
+    if (effectiveCameraMode) {
       startCamera(facingMode);
     } else {
       setStage('select');
@@ -480,7 +488,7 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
   };
 
   const handleRetryCompression = () => {
-    if (mode === 'camera' && !lastFileRef.current) {
+    if (effectiveCameraMode && !lastFileRef.current) {
       startCamera(facingMode);
       return;
     }
@@ -530,7 +538,7 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
         compressedBytes: compressed.compressedSize,
         width: compressed.width,
         height: compressed.height,
-        source: mode === 'camera' ? 'camera' : 'gallery',
+        source: effectiveCameraMode ? 'camera' : 'gallery',
         blob: compressed.blob,
       },
       parentOriginRef.current
@@ -570,7 +578,7 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
     }
   };
 
-  const title = mode === 'camera' ? 'Live Camera' : 'Upload Photo';
+  const title = effectiveCameraMode ? 'Live Camera' : 'Upload Photo';
   const reductionLabel = compressed
     ? formatReductionPercent(compressed.originalSize, compressed.compressedSize)
     : '0%';
@@ -585,7 +593,7 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
       <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 dark:border-slate-800/80">
         <div className="min-w-0">
           <h2 className="truncate text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white">
-            {embedded && mode === 'camera' ? 'Capture Live Photo' : title}
+            {embedded && effectiveCameraMode ? 'Capture Live Photo' : title}
           </h2>
           {embedded && isEmbeddedReady && stage !== 'success' && (
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -658,11 +666,26 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
               <ImagePlus className="h-4 w-4" />
               <span>Select Photo</span>
             </button>
+            {embedded && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCameraContext(true);
+                  setStage('camera-init');
+                  setFacingMode(purpose === 'document' ? 'environment' : 'user');
+                  void startCamera(purpose === 'document' ? 'environment' : 'user');
+                }}
+                className="mt-2 flex min-h-[46px] w-full max-w-[220px] items-center justify-center gap-2 rounded-2xl border border-teal-600 px-5 text-sm font-semibold text-teal-700 transition-all hover:bg-teal-50 active:scale-[0.98] dark:border-teal-400 dark:text-teal-300 dark:hover:bg-teal-950/40"
+              >
+                <Camera className="h-4 w-4" />
+                <span>Live Camera</span>
+              </button>
+            )}
           </div>
         )}
 
         {/* CAMERA MODE: Initializing */}
-        {mode === 'camera' && stage === 'camera-init' && (
+        {effectiveCameraMode && stage === 'camera-init' && (
           <div className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-slate-50 py-14 text-center dark:bg-slate-900/60">
             <Loader2 className="h-8 w-8 animate-spin text-teal-600 dark:text-teal-400 motion-reduce:animate-none" />
             <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
@@ -675,7 +698,7 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
         )}
 
         {/* CAMERA MODE: Permission / Error */}
-        {mode === 'camera' && stage === 'camera-error' && (
+        {effectiveCameraMode && stage === 'camera-error' && (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-slate-50/70 px-5 py-9 text-center dark:border-slate-800 dark:bg-slate-900/50">
             <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400">
               {needsGesture ? (
@@ -711,7 +734,7 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
         )}
 
         {/* CAMERA MODE: Live Viewfinder */}
-        {mode === 'camera' && stage === 'camera-live' && (
+        {effectiveCameraMode && stage === 'camera-live' && (
           <div className="flex flex-col gap-4">
             <div className="relative aspect-[3/4] max-h-[56dvh] w-full overflow-hidden rounded-2xl bg-slate-950">
               <video
@@ -807,7 +830,7 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
                 onClick={handleChangeOrRetake}
                 className="flex min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               >
-                {mode === 'camera' ? 'Retake Photo' : 'Change Photo'}
+                {effectiveCameraMode ? 'Retake Photo' : 'Change Photo'}
               </button>
               <button
                 type="button"
@@ -938,7 +961,7 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
                         className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50 active:scale-[0.98] disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                       >
                         <RotateCcw className="h-4 w-4" />
-                        <span>{mode === 'camera' ? 'Retake Photo' : 'Change Photo'}</span>
+                        <span>{effectiveCameraMode ? 'Retake Photo' : 'Change Photo'}</span>
                       </button>
                     </div>
                   </>
@@ -950,7 +973,7 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
                       className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50 active:scale-[0.98] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
                     >
                       <RotateCcw className="h-4 w-4" />
-                      <span>{mode === 'camera' ? 'Retake Photo' : 'Change Photo'}</span>
+                      <span>{effectiveCameraMode ? 'Retake Photo' : 'Change Photo'}</span>
                     </button>
                     <button
                       type="button"

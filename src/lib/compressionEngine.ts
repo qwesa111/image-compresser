@@ -1020,12 +1020,13 @@ export const PGBUDDY_MAX_BYTES = 3_145_728; // 3 MB strict limit
  */
 export async function compressPhotoForPGBuddy(
   file: File,
-  options?: { signal?: AbortSignal }
+  options?: { signal?: AbortSignal; maxBytes?: number }
 ): Promise<{
   info: { width: number; height: number; sizeBytes: number; filename: string };
   result: CompressionResult;
 }> {
   const signal = options?.signal;
+  const maxBytes = options?.maxBytes ?? PGBUDDY_MAX_BYTES;
   const checkAbort = () => {
     if (signal?.aborted) {
       throw new DOMException('Compression cancelled.', 'AbortError');
@@ -1055,14 +1056,14 @@ export async function compressPhotoForPGBuddy(
     customWidth: null,
     customHeight: null,
     maintainAspectRatio: true,
-    targetSizeValue: PGBUDDY_MAX_BYTES / 1024,
+    targetSizeValue: maxBytes / 1024,
     targetSizeUnit: 'KB',
     jpegBackgroundColor: '#FFFFFF',
     removeGpsMetadata: true,
   };
 
   const verifyWebP = (res: CompressionResult): boolean =>
-    res.blob.type === 'image/webp' && res.blob.size > 0 && res.blob.size <= PGBUDDY_MAX_BYTES;
+    res.blob.type === 'image/webp' && res.blob.size > 0 && res.blob.size <= maxBytes;
 
   try {
     checkAbort();
@@ -1080,7 +1081,7 @@ export async function compressPhotoForPGBuddy(
       {
         ...baseSettings,
         mode: 'target-size',
-        targetSizeValue: PGBUDDY_MAX_BYTES / 1024,
+        targetSizeValue: maxBytes / 1024,
         targetSizeUnit: 'KB',
       },
       { signal }
@@ -1127,7 +1128,7 @@ export async function compressPhotoForPGBuddy(
           customWidth: targetW,
           customHeight: targetH,
           maintainAspectRatio: true,
-          targetSizeValue: PGBUDDY_MAX_BYTES / 1024,
+          targetSizeValue: maxBytes / 1024,
           targetSizeUnit: 'KB',
         },
         { signal }
@@ -1140,7 +1141,7 @@ export async function compressPhotoForPGBuddy(
       scale *= 0.82;
     }
 
-    throw new Error('Could not optimize this photograph under the 3 MB WebP limit.');
+    throw new Error(`Could not optimize this photograph under the ${Math.round(maxBytes / 1024 / 1024)} MB WebP limit.`);
   } finally {
     // Always release the temporary original object URL immediately
     URL.revokeObjectURL(info.objectUrl);
