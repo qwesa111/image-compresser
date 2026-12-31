@@ -46,6 +46,9 @@ export const PGBUDDY_PRODUCTION_ORIGIN = 'https://pgbuddy.vkishnu141.workers.dev
 // Explicitly configured trusted PGBuddy parent origins (production + local dev)
 const DEFAULT_TRUSTED_ORIGINS = [
   PGBUDDY_PRODUCTION_ORIGIN,
+  'https://pgbuddys.vercel.app',
+  'https://localhost',
+  'capacitor://localhost',
   'http://localhost:3000',
   'http://localhost:5173',
   'http://localhost:8787',
@@ -90,6 +93,18 @@ export function isTrustedPGBuddyOrigin(origin: string): boolean {
 export function resolveInitialParentOrigin(): string | null {
   if (typeof window === 'undefined' || window.parent === window) {
     return null;
+  }
+
+  const hintedOrigin = new URLSearchParams(window.location.search).get('parentOrigin');
+  if (hintedOrigin) {
+    try {
+      const parsed = new URL(hintedOrigin);
+      if (isTrustedPGBuddyOrigin(parsed.origin)) {
+        return parsed.origin;
+      }
+    } catch {
+      // Ignore malformed origin hints.
+    }
   }
 
   if (document.referrer) {
