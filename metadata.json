@@ -1,0 +1,6 @@
+{
+  "name": "PixelShrink",
+  "description": "Offline mobile-first image compressor and WebP converter with real on-device encoding, comparison slider, target file size search, and batch ZIP export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
