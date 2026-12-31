@@ -43,7 +43,7 @@ function StandaloneApp() {
   }, [isDark]);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#F6F8FA] text-slate-900 dark:bg-[#0B0F14] dark:text-slate-100">
+    <div className="compressor-app flex min-h-dvh flex-col bg-[#F6F8FA] text-slate-900 dark:bg-[#0B0F14] dark:text-slate-100">
       {/* Minimal Top Bar: Brand + Theme toggle only */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-md pt-safe dark:border-slate-800/80 dark:bg-[#0B0F14]/85">
         <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4 sm:px-6">
@@ -68,7 +68,7 @@ function StandaloneApp() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center px-4 py-8 sm:px-6">
+      <main className="compressor-main mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center px-4 py-8 sm:px-6">
         {view === 'home' ? (
           <div className="animate-enter mx-auto flex w-full max-w-lg flex-col gap-5">
             <div className="text-center">

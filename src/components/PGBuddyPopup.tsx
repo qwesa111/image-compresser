@@ -574,7 +574,7 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
 
   const cardContent = (
     <div
-      className={`relative flex w-full max-w-[440px] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl transition-all duration-150 dark:border-slate-800 dark:bg-[#131922] ${
+      className={`relative my-auto flex w-full max-w-[440px] shrink-0 flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl transition-all duration-150 dark:border-slate-800 dark:bg-[#131922] ${
         isClosing ? 'scale-95 opacity-0' : 'animate-enter'
       }`}
     >
@@ -1008,7 +1008,7 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-[2px] transition-opacity duration-150 ${
+      className={`fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-slate-950/50 p-3 backdrop-blur-[2px] transition-opacity duration-150 ${
         isClosing ? 'opacity-0' : 'opacity-100'
       }`}
     >

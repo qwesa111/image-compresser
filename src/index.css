@@ -166,3 +166,47 @@ input[type="range"].ps-slider::-moz-range-thumb {
     animation: none;
   }
 }
+
+/* Use this document's viewport, including when hosted in a small iframe.
+   Keep the document as the page scroller; do not cap root/content height. */
+html {
+  width: 100%;
+  min-height: 100%;
+  overflow-x: clip;
+}
+
+body {
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+#root {
+  width: 100%;
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.compressor-app {
+  width: 100%;
+  min-width: 0;
+}
+
+.compressor-main,
+.compressor-main > * {
+  min-width: 0;
+}
+
+@media (max-width: 639px) {
+  /* Long filenames and result labels must wrap within a 300px viewport. */
+  .compressor-main {
+    overflow-wrap: anywhere;
+  }
+
+  .compressor-main button {
+    min-width: 0;
+  }
+}
