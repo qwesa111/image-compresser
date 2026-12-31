@@ -2,36 +2,42 @@ export type PGBuddyMode = 'upload' | 'camera';
 
 export interface PGBuddyInitPayload {
   type: 'PGBUDDY_COMPRESSOR_INIT';
+  protocolVersion: 1;
   requestId: string;
   mode?: PGBuddyMode;
 }
 
-export interface PGBuddyUploadSuccessPayload {
-  type: 'PGBUDDY_PHOTO_UPLOAD_SUCCESS';
+export interface PGBuddyPhotoReceivedPayload {
+  type: 'PGBUDDY_PHOTO_RECEIVED';
+  protocolVersion: 1;
   requestId: string;
+  selectionId: string;
 }
 
-export interface PGBuddyUploadErrorPayload {
-  type: 'PGBUDDY_PHOTO_UPLOAD_ERROR';
+export interface PGBuddyPhotoRejectedPayload {
+  type: 'PGBUDDY_PHOTO_REJECTED';
+  protocolVersion: 1;
   requestId: string;
-  error?: string;
+  selectionId: string;
 }
 
 export type PGBuddyIncomingMessage =
   | PGBuddyInitPayload
-  | PGBuddyUploadSuccessPayload
-  | PGBuddyUploadErrorPayload;
+  | PGBuddyPhotoReceivedPayload
+  | PGBuddyPhotoRejectedPayload;
 
 export interface PGBuddyPhotoReadyMessage {
   type: 'PGBUDDY_PHOTO_READY';
+  protocolVersion: 1;
   requestId: string;
-  fileName: string;
+  selectionId: string;
+  filename: string;
   mimeType: 'image/webp';
-  originalSize: number;
-  compressedSize: number;
+  originalBytes: number;
+  compressedBytes: number;
   width: number;
   height: number;
-  captureSource: PGBuddyMode;
+  source: 'gallery' | 'camera';
   blob: Blob;
 }
 
@@ -110,6 +116,7 @@ export function getPGBuddyModeFromUrl(): PGBuddyMode | null {
   const params = new URLSearchParams(window.location.search);
   const source = params.get('source')?.toLowerCase();
   const mode = params.get('mode')?.toLowerCase();
+  if (mode === 'pgbuddy') return 'upload';
   if (source !== 'pgbuddy') return null;
   if (mode === 'upload') return 'upload';
   if (mode === 'camera') return 'camera';
@@ -135,6 +142,7 @@ export function parseIncomingPGBuddyMessage(
   const { type } = event.data;
 
   if (type === 'PGBUDDY_COMPRESSOR_INIT') {
+    if (event.data.protocolVersion !== 1) return null;
     const requestId = event.data.requestId;
     if (typeof requestId !== 'string' || !requestId.trim() || requestId.length > 160) {
       return null;
@@ -145,33 +153,24 @@ export function parseIncomingPGBuddyMessage(
         : undefined;
     return {
       type: 'PGBUDDY_COMPRESSOR_INIT',
+      protocolVersion: 1,
       requestId: requestId.trim(),
       mode,
     };
   }
 
-  if (type === 'PGBUDDY_PHOTO_UPLOAD_SUCCESS') {
+  if (type === 'PGBUDDY_PHOTO_RECEIVED' || type === 'PGBUDDY_PHOTO_REJECTED') {
+    if (event.data.protocolVersion !== 1) return null;
     const requestId = event.data.requestId;
-    if (typeof requestId !== 'string' || !requestId.trim()) return null;
+    const selectionId = event.data.selectionId;
+    if (typeof requestId !== 'string' || !requestId.trim()
+      || typeof selectionId !== 'string' || !selectionId.trim()) return null;
     if (!expectedRequestId || requestId !== expectedRequestId) return null;
     return {
-      type: 'PGBUDDY_PHOTO_UPLOAD_SUCCESS',
+      type,
+      protocolVersion: 1,
       requestId,
-    };
-  }
-
-  if (type === 'PGBUDDY_PHOTO_UPLOAD_ERROR') {
-    const requestId = event.data.requestId;
-    if (typeof requestId !== 'string' || !requestId.trim()) return null;
-    if (!expectedRequestId || requestId !== expectedRequestId) return null;
-    const error =
-      typeof event.data.error === 'string' && event.data.error.trim()
-        ? event.data.error.trim().slice(0, 300)
-        : undefined;
-    return {
-      type: 'PGBUDDY_PHOTO_UPLOAD_ERROR',
-      requestId,
-      error,
+      selectionId,
     };
   }
 
@@ -180,9 +179,9 @@ export function parseIncomingPGBuddyMessage(
 
 export function postToPGBuddyParent(
   message:
-    | { type: 'PGBUDDY_COMPRESSOR_READY'; mode: PGBuddyMode; source: 'pgbuddy' }
+    | { type: 'PGBUDDY_COMPRESSOR_READY'; protocolVersion: 1; mode: PGBuddyMode; source: 'pgbuddy' }
     | PGBuddyPhotoReadyMessage
-    | { type: 'PGBUDDY_COMPRESSOR_CANCEL'; requestId: string | null; mode: PGBuddyMode; source: 'pgbuddy' },
+    | { type: 'PGBUDDY_COMPRESSOR_CANCEL'; protocolVersion: 1; requestId: string | null; mode: PGBuddyMode; source: 'pgbuddy' },
   targetOrigin: string | null
 ): boolean {
   if (typeof window === 'undefined' || window.parent === window) return false;

@@ -140,18 +140,16 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
         return;
       }
 
-      if (msg.type === 'PGBUDDY_PHOTO_UPLOAD_SUCCESS') {
+      if (msg.type === 'PGBUDDY_PHOTO_RECEIVED') {
         uploadInFlightRef.current = false;
         setErrorMessage(null);
         setStage('success');
         return;
       }
 
-      if (msg.type === 'PGBUDDY_PHOTO_UPLOAD_ERROR') {
+      if (msg.type === 'PGBUDDY_PHOTO_REJECTED') {
         uploadInFlightRef.current = false;
-        setErrorMessage(
-          msg.error || 'Upload failed. Please check your connection and try again.'
-        );
+        setErrorMessage('PGBuddy rejected the compressed photograph. Please choose it again.');
         setStage('upload-error');
       }
     };
@@ -163,6 +161,7 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
       postToPGBuddyParent(
         {
           type: 'PGBUDDY_COMPRESSOR_READY',
+          protocolVersion: 1,
           mode,
           source: 'pgbuddy',
         },
@@ -517,18 +516,21 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
     uploadInFlightRef.current = true;
     setErrorMessage(null);
     setStage('uploading');
+    const selectionId = crypto.randomUUID();
 
     const sent = postToPGBuddyParent(
       {
         type: 'PGBUDDY_PHOTO_READY',
+        protocolVersion: 1,
         requestId: requestIdRef.current,
-        fileName: compressed.fileName,
+        selectionId,
+        filename: compressed.fileName,
         mimeType: 'image/webp',
-        originalSize: compressed.originalSize,
-        compressedSize: compressed.compressedSize,
+        originalBytes: compressed.originalSize,
+        compressedBytes: compressed.compressedSize,
         width: compressed.width,
         height: compressed.height,
-        captureSource: mode,
+        source: mode === 'camera' ? 'camera' : 'gallery',
         blob: compressed.blob,
       },
       parentOriginRef.current
@@ -552,6 +554,7 @@ export function PGBuddyPopup({ mode, embedded = true, onClose }: PGBuddyPopupPro
       postToPGBuddyParent(
         {
           type: 'PGBUDDY_COMPRESSOR_CANCEL',
+          protocolVersion: 1,
           requestId: requestIdRef.current,
           mode,
           source: 'pgbuddy',
